@@ -10,6 +10,10 @@ import {
 import { createInsertSchema } from "drizzle-zod";
 import { nanoid } from "nanoid";
 import { z } from "zod";
+import {
+	STRONG_PASSWORD_MESSAGE,
+	STRONG_PASSWORD_REGEX,
+} from "../../utils/password-validation";
 import { account, apikey, organization } from "./account";
 import { backups } from "./backups";
 import { projects } from "./project";
@@ -74,6 +78,15 @@ export const user = pgTable("user", {
 		.array()
 		.default(sql`ARRAY[]::text[]`),
 	onboardingCompletedAt: timestamp("onboardingCompletedAt"),
+	onboardingStep: text("onboardingStep"),
+	onboardingReturnEmails: integer("onboardingReturnEmails")
+		.notNull()
+		.default(0),
+	trialPlanPromptSubscriptionId: text("trialPlanPromptSubscriptionId"),
+	serverSetupFailedEmailAt: timestamp("serverSetupFailedEmailAt"),
+	serverConnectFailure: text("serverConnectFailure"),
+	lastSessionAt: timestamp("lastSessionAt"),
+	deactivatedAt: timestamp("deactivatedAt"),
 });
 
 export const usersRelations = relations(user, ({ one, many }) => ({
@@ -99,6 +112,13 @@ const createSchema = createInsertSchema(user, {
 	isValidEnterpriseLicense: true,
 	isEnterpriseCloud: true,
 	onboardingCompletedAt: true,
+	onboardingStep: true,
+	onboardingReturnEmails: true,
+	trialPlanPromptSubscriptionId: true,
+	serverSetupFailedEmailAt: true,
+	serverConnectFailure: true,
+	lastSessionAt: true,
+	deactivatedAt: true,
 });
 
 export const apiCreateUserInvitation = createSchema.pick({}).extend({
@@ -232,32 +252,38 @@ export const apiReadStatsLogs = z.object({
 		.optional(),
 });
 
-/**
- * Hard cap for the `user.image` column.
- *
- * The value is inlined into every `user.get`/`user.all` response, so an
- * oversized avatar inflates every API payload and page navigation. The client
- * normalizes uploads well below this limit
- * (`AVATAR_TARGET_DATA_URL_LENGTH` in apps/dokploy/lib/avatar-utils.ts); this
- * cap rejects anything that bypasses the UI.
- */
+// user.image is inlined into every user.get/user.all response, so an oversized
+// avatar inflates every page load. The UI normalizes uploads far below this
+// (AVATAR_TARGET_DATA_URL_LENGTH in apps/dokploy/src/lib/avatar-utils.ts);
+// this cap rejects whatever bypasses it through the API.
 export const AVATAR_MAX_DATA_URL_LENGTH = 64 * 1024;
 
-export const apiUpdateUser = createSchema.partial().extend({
-	email: z
-		.string()
-		.email("Please enter a valid email address")
-		.min(1, "Email is required")
-		.optional(),
-	password: z.string().optional(),
-	currentPassword: z.string().optional(),
-	firstName: z.string().optional(),
-	lastName: z.string().optional(),
+export const apiUpdateUser = z.object({
 	image: z
 		.string()
 		.max(
 			AVATAR_MAX_DATA_URL_LENGTH,
 			"Avatar is too large, please upload a smaller image",
 		)
+		.nullable()
 		.optional(),
+	allowImpersonation: z.boolean().optional(),
+	email: z
+		.string()
+		.email("Please enter a valid email address")
+		.min(1, "Email is required")
+		.optional(),
+	password: z
+		.string()
+		.regex(STRONG_PASSWORD_REGEX, STRONG_PASSWORD_MESSAGE)
+		.optional(),
+	currentPassword: z.string().optional(),
+	firstName: z.string().optional(),
+	lastName: z.string().optional(),
+});
+
+export const apiCreateUserWithCredentials = z.object({
+	email: z.string().email(),
+	password: z.string().regex(STRONG_PASSWORD_REGEX, STRONG_PASSWORD_MESSAGE),
+	role: z.string().min(1),
 });
