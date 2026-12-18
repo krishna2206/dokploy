@@ -141,9 +141,15 @@ describe("settings.updateServer", () => {
 
 		await expect(caller.updateServer()).resolves.toBe(true);
 
+		// The fork only publishes the versions it has merged, so it updates to its
+		// own latest build rather than to the upstream release tag in latestVersion.
 		expect(mockSpawnAsync).toHaveBeenCalledWith(
 			"docker",
-			expect.arrayContaining(["service", "update", "dokploy/dokploy:v9.9.9"]),
+			expect.arrayContaining([
+				"service",
+				"update",
+				"ghcr.io/krishna2206/dokploy:latest",
+			]),
 		);
 	});
 });
